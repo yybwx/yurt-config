@@ -231,5 +231,19 @@
         "key": "baihehui",
         "version": "1.0.1",
         "description": "百合会(yamibo.com)漫画源, 匿名可浏览/阅读, 搜索需要登录账号"
+    },
+    {
+        "name": "一迅プラス",
+        "fileName": "ichicomi.js",
+        "key": "ichicomi",
+        "version": "1.0.0",
+        "description": "一迅社官方日文漫画, 支持百合专区、中文题材筛选及原文搜索; 完整目录标注受限章节, 正文依网站当前开放情况提供"
+    },
+    {
+        "name": "百合ナビ",
+        "fileName": "yurinavi.js",
+        "key": "yurinavi",
+        "version": "1.0.0",
+        "description": "百合ナビ授权日文漫画区, 支持中文分类、原文标题/作者搜索及公开作品/章节评论; 部分作品仅公开部分章节, 当前漫画页面关闭评论发布"
     }
 ]
