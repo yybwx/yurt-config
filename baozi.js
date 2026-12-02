@@ -5,7 +5,7 @@ class Baozi extends ComicSource {
   // 唯一标识符
   key = "baozi";
 
-  version = "1.1.7";
+  version = "1.1.8";
 
   minAppVersion = "1.0.0";
 
@@ -122,12 +122,12 @@ class Baozi extends ComicSource {
 
   /// 解析漫画列表
   parseComic(e) {
-    let url = e.querySelector("a").attributes["href"];
+    let url = e.querySelector("a")?.attributes["href"] || "";
     let id = url.split("/").pop();
-    let title = e.querySelector("h3").text.trim();
-    let cover = e.querySelector("a > amp-img").attributes["src"];
+    let title = e.querySelector("h3")?.text.trim() || "";
+    let cover = e.querySelector("a > amp-img")?.attributes["src"] || "";
     let tags = e.querySelectorAll("div.tabs > span").map((e) => e.text.trim());
-    let description = e.querySelector("small").text.trim();
+    let description = e.querySelector("small")?.text.trim() || "";
     return {
       id: id,
       title: title,
@@ -164,18 +164,25 @@ class Baozi extends ComicSource {
           throw "Invalid status code: " + res.status;
         }
         let document = new HtmlDocument(res.body);
-        let parts = document.querySelectorAll("div.index-recommend-items");
-        let result = {};
-        for (let part of parts) {
-          let title = part.querySelector("div.catalog-title").text.trim();
-          let comics = part
-            .querySelectorAll("div.comics-card")
-            .map((e) => this.parseComic(e));
-          if (comics.length > 0) {
-            result[title] = comics;
+        try {
+          let parts = document.querySelectorAll("div.index-recommend-items");
+          let result = {};
+          for (let part of parts) {
+            let title = part.querySelector(".catalog-title")?.text.trim();
+            if (!title) {
+              continue;
+            }
+            let comics = part
+              .querySelectorAll("div.comics-card")
+              .map((e) => this.parseComic(e));
+            if (comics.length > 0) {
+              result[title] = comics;
+            }
           }
+          return result;
+        } finally {
+          document.dispose();
         }
-        return result;
       },
     },
   ];
@@ -297,18 +304,24 @@ class Baozi extends ComicSource {
   /// 搜索
   search = {
     load: async (keyword, options, page) => {
-      let res = await Network.get(`${this.baseUrl}/search?q=${keyword}`);
+      let res = await Network.get(
+        `${this.baseUrl}/search?q=${encodeURIComponent(keyword)}`
+      );
       if (res.status !== 200) {
         throw "Invalid status code: " + res.status;
       }
       let document = new HtmlDocument(res.body);
-      let comics = document
-        .querySelectorAll("div.comics-card")
-        .map((e) => this.parseComic(e));
-      return {
-        comics: comics,
-        maxPage: 1,
-      };
+      try {
+        let comics = document
+          .querySelectorAll("div.comics-card")
+          .map((e) => this.parseComic(e));
+        return {
+          comics: comics,
+          maxPage: 1,
+        };
+      } finally {
+        document.dispose();
+      }
     },
 
     // 提供选项
@@ -388,130 +401,174 @@ class Baozi extends ComicSource {
         throw "Invalid status code: " + res.status;
       }
       let document = new HtmlDocument(res.body);
-
-      let title = document.querySelector("h1.comics-detail__title").text.trim();
-      let cover = document.querySelector("div.l-content > div > div > amp-img")
-        .attributes["src"];
-      let author = document
-        .querySelector("h2.comics-detail__author")
-        .text.trim();
-      let tags = document
-        .querySelectorAll("div.tag-list > span")
-        .map((e) => e.text.trim());
-      tags = [...tags.filter((e) => e !== "")];
-      let updateTime = document
-        .querySelector("div.supporting-text > div > span > em")
-        ?.text.trim()
-        .replace("(", "")
-        .replace(")", "");
-      if (!updateTime) {
-        const getLastChapterText = () => {
-          // 合并所有章节容器（处理可能存在多个列表的情况）
-          const containers = [
-            ...document.querySelectorAll(
-              "#chapter-items, #chapters_other_list"
-            ),
-          ];
-          let allChapters = [];
-          containers.forEach((container) => {
-            const chapters = container.querySelectorAll(".comics-chapters > a");
-            allChapters.push(...Array.from(chapters));
-          });
-          const lastChapter = allChapters[allChapters.length - 1];
-          return (
-            lastChapter?.querySelector("div > span")?.text.trim() ||
-            "暂无更新信息"
-          );
-        };
-        updateTime = getLastChapterText();
-      }
-      let description = document
-        .querySelector("p.comics-detail__desc")
-        .text.trim();
-      let chapters = new Map();
-      let i = 0;
-      for (let c of document.querySelectorAll(
-        "div#chapter-items > div.comics-chapters > a > div > span"
-      )) {
-        chapters.set(i.toString(), c.text.trim());
-        i++;
-      }
-      for (let c of document.querySelectorAll(
-        "div#chapters_other_list > div.comics-chapters > a > div > span"
-      )) {
-        chapters.set(i.toString(), c.text.trim());
-        i++;
-      }
-      if (i === 0) {
-        // 将倒序的最新章节反转
-        const spans = Array.from(
-          document.querySelectorAll("div.comics-chapters > a > div > span")
-        ).reverse();
-        for (let c of spans) {
+      try {
+        let title =
+          document.querySelector(".comics-detail__title")?.text.trim() || "";
+        let cover =
+          document.querySelector("div.l-content > div > div > amp-img")
+            ?.attributes["src"] ||
+          document.querySelector(".de-info__box amp-img")?.attributes["src"] ||
+          "";
+        let author =
+          document.querySelector(".comics-detail__author")?.text.trim() || "";
+        let tags = document
+          .querySelectorAll("div.tag-list > span")
+          .map((e) => e.text.trim())
+          .filter((e) => e !== "");
+        let updateTime = document
+          .querySelector("div.supporting-text > div > span > em")
+          ?.text.trim()
+          .replace("(", "")
+          .replace(")", "");
+        if (!updateTime) {
+          const getLastChapterText = () => {
+            // 合并所有章节容器（处理可能存在多个列表的情况）
+            const containers = [
+              ...document.querySelectorAll(
+                "#chapter-items, #chapters_other_list"
+              ),
+            ];
+            let allChapters = [];
+            containers.forEach((container) => {
+              const chapters = container.querySelectorAll(".comics-chapters > a");
+              allChapters.push(...Array.from(chapters));
+            });
+            const lastChapter = allChapters[allChapters.length - 1];
+            return (
+              lastChapter?.querySelector("div > span")?.text.trim() ||
+              "暂无更新信息"
+            );
+          };
+          updateTime = getLastChapterText();
+        }
+        let description =
+          document.querySelector(".comics-detail__desc")?.text.trim() || "";
+        let chapters = new Map();
+        let i = 0;
+        for (let c of document.querySelectorAll(
+          "div#chapter-items > div.comics-chapters > a > div > span"
+        )) {
           chapters.set(i.toString(), c.text.trim());
           i++;
         }
-      }
-      let recommend = [];
-      for (let c of document.querySelectorAll("div.recommend--item")) {
-        if (c.querySelectorAll("div.tag-comic").length > 0) {
-          let title = c.querySelector("span").text.trim();
-          let cover = c.querySelector("amp-img").attributes["src"];
-          let url = c.querySelector("a").attributes["href"];
-          let id = url.split("/").pop();
-          recommend.push({
-            id: id,
-            title: title,
-            cover: cover,
-          });
+        for (let c of document.querySelectorAll(
+          "div#chapters_other_list > div.comics-chapters > a > div > span"
+        )) {
+          chapters.set(i.toString(), c.text.trim());
+          i++;
         }
-      }
-      // updateTime 将 Y年 M月 D日 转化为 Y-M-D
-      let updateDate = updateTime
-        .replace(/年/g, "-")
-        .replace(/月/g, "-")
-        .replace(/日/g, "");
+        if (i === 0) {
+          // 将倒序的最新章节反转
+          const spans = Array.from(
+            document.querySelectorAll("div.comics-chapters > a > div > span")
+          ).reverse();
+          for (let c of spans) {
+            chapters.set(i.toString(), c.text.trim());
+            i++;
+          }
+        }
+        let recommend = [];
+        for (let c of document.querySelectorAll("div.recommend--item")) {
+          if (c.querySelectorAll("div.tag-comic").length > 0) {
+            let recTitle = c.querySelector("span")?.text.trim();
+            let recCover = c.querySelector("amp-img")?.attributes["src"] || "";
+            let url = c.querySelector("a")?.attributes["href"];
+            if (!recTitle || !url) {
+              continue;
+            }
+            let recId = url.split("/").pop();
+            recommend.push({
+              id: recId,
+              title: recTitle,
+              cover: recCover,
+            });
+          }
+        }
+        // updateTime 将 Y年 M月 D日 转化为 Y-M-D
+        let updateDate = updateTime
+          .replace(/年/g, "-")
+          .replace(/月/g, "-")
+          .replace(/日/g, "");
 
-      return new ComicDetails({
-        title: title,
-        cover: cover,
-        description: description,
-        tags: {
-          作者: [author],
-          标签: tags,
-        },
-        chapters: chapters,
-        recommend: recommend,
-        updateTime: updateDate,
-      });
+        return new ComicDetails({
+          title: title,
+          cover: cover,
+          description: description,
+          tags: {
+            作者: author ? [author] : [],
+            标签: tags,
+          },
+          chapters: chapters,
+          recommend: recommend,
+          updateTime: updateDate,
+        });
+      } finally {
+        document.dispose();
+      }
     },
     loadEp: async (comicId, epId) => {
       const images = [];
+      const visited = new Set();
+      const cdnSetting = this.loadSetting("cdn_domains") || "";
+      const qualitySetting = this.loadSetting("image_quality");
+      const imageQuality =
+        qualitySetting === undefined || qualitySetting === null
+          ? this.settings.image_quality.default
+          : qualitySetting;
 
       // 旧接口 appcn.baozimh.com 已被 Cloudflare 按 TLS 指纹拦截(403), 改用网页版章节页
       // twbzmg.com 为章节页域名, cn/tw 前缀对应简繁体, 无需浏览器 UA
       let currentPageUrl = `https://${this.lang}.twbzmg.com/comic/chapter/${comicId}/0_${epId}.html`;
+      const pagePattern = new RegExp(`/0_${epId}_(\\d+)\\.html$`);
+      let currentPageNum = 1;
+      const maxPages = 30;
 
-      const res = await Network.get(currentPageUrl);
-      if (res.status !== 200) {
-        throw `Invalid status code: ${res.status}`;
+      while (currentPageUrl && !visited.has(currentPageUrl) && visited.size < maxPages) {
+        visited.add(currentPageUrl);
+        const res = await Network.get(currentPageUrl);
+        if (res.status !== 200) {
+          throw `Invalid status code: ${res.status}`;
+        }
+
+        const doc = new HtmlDocument(res.body);
+        let nextPageUrl = null;
+        try {
+          // 解析当前页图片(网页版)
+          const imageNodes = doc.querySelectorAll("amp-img.comic-contain__item");
+          imageNodes.forEach((imgNode) => {
+            let imgUrl = imgNode.attributes["data-src"] || imgNode.attributes["src"];
+            if (imgUrl) {
+              const match = imgUrl.match(/^(https?:\/\/)?([^/\s:]+)(:\d+)?(\/[a-z]comic\/.*)/);
+              if (match) {
+                const domain = cdnSetting === "" ? match[2] : cdnSetting;
+                imgUrl = `${match[1] || "https://"}${domain}${imageQuality}${match[4]}`;
+              }
+              images.push(imgUrl);
+            }
+          });
+
+          // 超过 50 图的单话会拆分为 0_{epId}_2.html 等分页, 继续抓取后续页
+          const nextLinks = doc.querySelectorAll("div.next_chapter > a");
+          for (const link of nextLinks) {
+            const href = (link.attributes["href"] || "").split("#")[0];
+            const pageMatch = href.match(pagePattern);
+            if (pageMatch) {
+              const pageNum = parseInt(pageMatch[1], 10);
+              if (pageNum > currentPageNum) {
+                currentPageNum = pageNum;
+                nextPageUrl = href.startsWith("http")
+                  ? href
+                  : `https://${this.lang}.twbzmg.com${href.startsWith("/") ? "" : "/"}${href}`;
+                break;
+              }
+            }
+          }
+        } finally {
+          doc.dispose();
+        }
+        currentPageUrl = nextPageUrl;
       }
 
-      const doc = new HtmlDocument(res.body);
-
-      // 解析当前页图片(网页版)
-      const imageNodes = doc.querySelectorAll("amp-img.comic-contain__item");
-      imageNodes.forEach((imgNode) => {
-        let imgUrl = imgNode.attributes["data-src"] || imgNode.attributes["src"];
-        if (imgUrl) {
-          const match = imgUrl.match(/^(https?:\/\/)?([^/\s:]+)(:\d+)?(\/[a-z]comic\/.*)/);
-          if (match) {
-            const domain = this.loadSetting("cdn_domains") === "" ? match[2] : this.loadSetting("cdn_domains");
-            imgUrl = `${match[1]}${domain}${this.loadSetting("image_quality")}${match[4]}`;
-          }
-          images.push(imgUrl);
-        }
-      });
       return { images: images };
     },
   };
